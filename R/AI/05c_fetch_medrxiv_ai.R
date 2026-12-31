@@ -245,8 +245,20 @@ parse_rxiv <- function(x, server = "medRxiv", query_scope = "global_transferable
     )
 }
 
-fetch_medrxiv_all <- function(from_date = Sys.Date() - 30, to_date = Sys.Date(),
-                              max_pages = 20) {
+# [AUDIT 2026-12-31] Prefiltre IA/ML : l'API renvoie TOUS les preprints ; seuls ceux dont le titre/resume
+# contient un terme d'IA/ML entrent dans PREIS-AI (specificite). Les etudes de modelisation classique
+# sans IA relevent de PREIS-Modeling.
+RXIV_AI_PATTERN <- paste0("\\b(artificial intelligence|machine[- ]learning|deep[- ]learning|neural[- ]networks?|large language models?|llms?|",
+  "generative ai|foundation models?|natural language processing|nlp|random forests?|xgboost|gradient[- ]boost[a-z]*|lstm|",
+  "transformer[- ](model|based|architecture)s?|reinforcement learning|transfer learning|physics[- ]informed|",
+  "support vector (machine|machines|regression)|agentic|convolutional|recurrent neural)\\b")
+rxiv_is_ai_relevant <- function(title, abstract) {
+  txt <- paste(ifelse(is.na(title), "", title), ifelse(is.na(abstract), "", abstract))
+  stringr::str_detect(txt, stringr::regex(RXIV_AI_PATTERN, ignore_case = TRUE))
+}
+
+fetch_medrxiv_all <- function(from_date = Sys.Date() - 14, to_date = Sys.Date(),
+                              max_pages = 150) {
   out <- list()
   cursor <- 0
   hard_failure <- FALSE   # PATCH : vrai si la 1ere page (ou une page intermediaire) echoue vraiment (erreur HTTP), pas juste "plus de resultats"
@@ -272,24 +284,31 @@ fetch_medrxiv_all <- function(from_date = Sys.Date() - 30, to_date = Sys.Date(),
 
     out[[length(out) + 1]] <- parsed
 
+    # [AUDIT 2026-12-31] L'API renvoie 30 notices par page (et non 100) : l'ancien test count < 100 arretait la
+    # pagination apres la 1re page (les 30 notices les plus anciennes de la fenetre). Pagination selon count/total.
     count_val <- suppressWarnings(as.integer(dat$messages$count[[1]]))
-    if (is.na(count_val) || count_val < 100) break
+    total_val <- suppressWarnings(as.integer(dat$messages$total[[1]]))
+    if (is.na(count_val) || count_val < 1) break
 
-    cursor <- cursor + 100
+    cursor <- cursor + count_val
+    if (!is.na(total_val) && cursor >= total_val) break
     Sys.sleep(1)   # PATCH : courtoisie envers l'API partagee bioRxiv/medRxiv, limite le risque de rate-limiting
   }
 
   result <- dplyr::bind_rows(out) |>
     dplyr::distinct()
+  n_before_filter <- nrow(result)
+  if (n_before_filter > 0) result <- result[rxiv_is_ai_relevant(result$title, result$abstract), , drop = FALSE]
+  message(sprintf("[medRxiv] %d notices lues, %d retenues apres prefiltre IA/ML", n_before_filter, nrow(result)))
   attr(result, "fetch_had_hard_failure") <- hard_failure   # PATCH
   attr(result, "fetch_pages_ok") <- length(out)            # PATCH
   result
 }
 
 run_fetch_medrxiv_ai <- function(project_root = "D:/PREIS_AI",
-                                 from_date = Sys.Date() - 30,
+                                 from_date = Sys.Date() - 14,
                                  to_date = Sys.Date(),
-                                 max_pages = 20) {
+                                 max_pages = 150) {
   raw_dir <- file.path(project_root, "data", "raw", "ai")
   out_dir <- file.path(project_root, "data", "outputs", "ai")
   safe_dir_create(raw_dir)

@@ -56,7 +56,7 @@ collapse_text <- function(...) {
 #    departages par ordre DL > ML > CV > Optim > NLP > LLM ; "General AI" si
 #    seul le terme generique est present.
 # ---------------------------------------------------------
-METHOD_LOGIC_VERSION <- "v2_20261006"
+METHOD_LOGIC_VERSION <- "v3_20261231"   # [AUDIT 2026-12-31] version incrementee : reclassification complete au prochain run (nouveaux termes hybrides)
 
 method_strong <- list(
   "Large Language Models" = paste(c(
@@ -84,7 +84,7 @@ method_strong <- list(
     "\\bensemble learning\\b","\\bautoml\\b","\\bfeature selection\\b",
     "\\bboosted (?:regression )?trees?\\b","\\bgaussian process\\b",
     "\\bclustering algorithm","\\bpredictive analytics\\b","\\btransfer learning\\b",
-    "\\bfederated learning\\b","\\bself-supervised\\b","\\bcontrastive learning\\b","\\bactive learning\\b"), collapse = "|"),
+    "\\btabnet\\b","\\bfederated learning\\b","\\bself-supervised\\b","\\bcontrastive learning\\b","\\bactive learning\\b"), collapse = "|"),
   "Computer Vision" = paste(c(
     "\\bcomputer vision\\b","\\bimage (?:analysis|classification|recognition|segmentation)\\b",
     "\\bmedical imag\\w+","\\bobject detection\\b",
@@ -92,7 +92,9 @@ method_strong <- list(
   "Optimization / Hybrid AI" = paste(c(
     "\\breinforcement learning\\b","\\bgenetic algorithms?\\b","\\bevolutionary algorithms?\\b",
     "\\bswarm optimi[sz]ation\\b","\\bfuzzy (?:logic|inference|system)\\b","\\bmulti-agent\\b",
-    "\\bmetaheuristic\\w*","\\bhybrid (?:ai|machine learning|deep learning)\\b"), collapse = "|"),
+    "\\bmetaheuristic\\w*","\\bhybrid (?:ai|machine learning|deep learning)\\b",
+    # [AUDIT 2026-12-31] IA hybride (physique + apprentissage) et neuro-flou, absents jusqu'ici
+    "\\bphysics[- ]informed\\b","\\bpinns?\\b","\\bneuro[- ]?fuzzy\\b","\\buniversal differential equations?\\b","\\bneural odes?\\b"), collapse = "|"),
   "General AI" = paste(c(
     "\\bartificial intelligence\\b","\\bai[- ](?:based|driven|powered|enabled|assisted)\\b",
     "\\bcomputational intelligence\\b","\\bintelligent (?:system|algorithm)s?\\b"), collapse = "|")

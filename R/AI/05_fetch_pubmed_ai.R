@@ -342,11 +342,14 @@ fetch_pubmed_ai <- function(project_root = "D:/PREIS_AI", batch_size = 200, max_
   q_ebola <- paste0(
     '(artificial intelligence[Title/Abstract] OR machine learning[Title/Abstract] ',
     'OR deep learning[Title/Abstract] OR neural network[Title/Abstract] ',
+    'OR neural networks[Title/Abstract] OR large language model[Title/Abstract] ',
+    'OR large language models[Title/Abstract] OR LLM[Title/Abstract] OR physics-informed[Title/Abstract] ',
     'OR forecasting[Title/Abstract] OR "predictive model"[Title/Abstract]) ',
     'AND (Ebola[Title/Abstract] OR Ebolavirus[Title/Abstract] ',
     'OR "Ebola virus disease"[Title/Abstract] OR filovirus[Title/Abstract] ',
     'OR Marburg[Title/Abstract] OR Lassa[Title/Abstract] ',
-    'OR "viral hemorrhagic fever"[Title/Abstract])'
+    'OR "viral hemorrhagic fever"[Title/Abstract] OR Bundibugyo[Title/Abstract] ',
+    'OR Orthoebolavirus[Title/Abstract] OR BDBV[Title/Abstract])'
   )
   dat_ebola <- tryCatch({
     res_ebola <- fetch_pubmed_all(q_ebola, batch_size = batch_size, max_records = max_records)

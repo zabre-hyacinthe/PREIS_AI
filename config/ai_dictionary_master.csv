@@ -59,3 +59,27 @@ METHOD,NLP,topic modelling,15,2
 METHOD,Statistical,arima,5,1
 METHOD,Statistical,bayesian,8,1
 METHOD,Statistical,time series,11,2
+METHOD,Deep Learning,neural network,14,2
+METHOD,Deep Learning,neural networks,15,2
+METHOD,Deep Learning,neural-network,14,1
+METHOD,Deep Learning,neural-networks,15,1
+METHOD,Deep Learning,artificial neural network,25,3
+METHOD,Deep Learning,deep neural network,19,3
+METHOD,Deep Learning,graph neural network,20,3
+METHOD,Deep Learning,neural ode,10,2
+METHOD,Hybrid,physics-informed,16,1
+METHOD,Hybrid,physics informed,16,2
+METHOD,Hybrid,pinn,4,1
+METHOD,Hybrid,universal differential equation,31,3
+METHOD,LLM,llm,3,1
+METHOD,LLM,llms,4,1
+METHOD,LLM,large language models,21,3
+METHOD,LLM,language model,14,2
+METHOD,LLM,generative ai,13,2
+METHOD,LLM,foundation model,16,2
+METHOD,LLM,foundation models,17,2
+METHOD,LLM,agentic,7,1
+METHOD,Machine Learning,reinforcement learning,22,2
+METHOD,Machine Learning,transfer learning,17,2
+METHOD,Machine Learning,lightgbm,8,1
+METHOD,Machine Learning,random forests,14,2

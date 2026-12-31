@@ -117,7 +117,7 @@ extract_results_df <- function(payload) {
   NULL
 }
 
-fetch_epmc_query <- function(query, query_id, query_scope, page_size = 200, max_pages = 25) {
+fetch_epmc_query <- function(query, query_id, query_scope, page_size = 200, max_pages = 25, use_cursor = FALSE) {
   base_url <- "https://www.ebi.ac.uk/europepmc/webservices/rest/search"
   
   page <- 1L
@@ -125,6 +125,9 @@ fetch_epmc_query <- function(query, query_id, query_scope, page_size = 200, max_
   seen_ids <- character(0)
   effective_max_pages <- max_pages
   final_hit_count <- NA_integer_
+  # [AUDIT 2026-12-31] Europe PMC ignore le parametre `page` (la page 2 renvoie la page 1) :
+  # pagination par curseur (cursorMark) quand use_cursor = TRUE.
+  cursor_mark <- "*"
   
   repeat {
     log_message("Fetching page", page, "| scope:", query_scope, "| query_id:", query_id)
@@ -132,12 +135,9 @@ fetch_epmc_query <- function(query, query_id, query_scope, page_size = 200, max_
     res <- tryCatch(
       GET(
         url = base_url,
-        query = list(
-          query = query,
-          format = "json",
-          pageSize = page_size,
-          page = page,
-          resultType = "core"
+        query = c(
+          list(query = query, format = "json", pageSize = page_size, resultType = "core"),
+          if (use_cursor) list(cursorMark = cursor_mark) else list(page = page)
         ),
         timeout(120)
       ),
@@ -168,6 +168,7 @@ fetch_epmc_query <- function(query, query_id, query_scope, page_size = 200, max_
     
     hit_count <- tryCatch(as.integer(payload$hitCount), error = function(e) NA_integer_)
     final_hit_count <- hit_count
+    next_cursor <- tryCatch(as.character(payload$nextCursorMark), error = function(e) NA_character_)
     
     if (!is.na(hit_count)) {
       effective_max_pages <- min(max_pages, max(1L, ceiling(hit_count / page_size)))
@@ -248,7 +249,8 @@ fetch_epmc_query <- function(query, query_id, query_scope, page_size = 200, max_
       "| Effective max pages:", effective_max_pages
     )
     
-    if (n_new == 0) {
+    # [AUDIT 2026-12-31 v3] en mode curseur, un doublon isole entre pages ne doit pas arreter la pagination (constate au test reel : 199 nouvelles sur 200)
+    if (n_new == 0 && !use_cursor) {
       log_message("No new unique rows on this page. Stopping query.")
       break
     }
@@ -262,11 +264,18 @@ fetch_epmc_query <- function(query, query_id, query_scope, page_size = 200, max_
       break
     }
     
-    if (nrow(page_df) < page_size) {
+    if (n_res < page_size) {   # [AUDIT 2026-12-31 v3] nb de lignes RECUES (avant dedoublonnage), pas nrow(page_df)
       log_message("Last partial page reached. Stopping query.")
       break
     }
     
+    if (use_cursor) {
+      if (length(next_cursor) != 1 || is.na(next_cursor) || next_cursor == "" || identical(next_cursor, cursor_mark)) {
+        log_message("No further cursor. Stopping query.")
+        break
+      }
+      cursor_mark <- next_cursor
+    }
     page <- page + 1L
     Sys.sleep(0.4)
   }
@@ -322,6 +331,22 @@ SEARCH_QUERIES_DISEASE <- c(
   paste0('(TITLE_ABS:forecasting OR TITLE_ABS:"predictive model" OR TITLE_ABS:"transmission model" OR TITLE_ABS:"risk mapping" OR TITLE_ABS:"spatial model" OR TITLE_ABS:"outbreak prediction" OR TITLE_ABS:"machine learning" OR TITLE_ABS:"deep learning") AND (', EBOLA_TERMS, ')')
 )
 
+SEARCH_QUERIES_GLOBAL_X <- c(
+  '(TITLE_ABS:"artificial intelligence" OR TITLE_ABS:"machine learning" OR TITLE_ABS:"deep learning" OR TITLE_ABS:"large language model" OR TITLE_ABS:NLP OR TITLE_ABS:"neural network" OR TITLE_ABS:"neural networks" OR TITLE_ABS:"large language models" OR TITLE_ABS:LLM OR TITLE_ABS:LLMs OR TITLE_ABS:"physics-informed" OR TITLE_ABS:"generative AI" OR TITLE_ABS:"foundation model" OR TITLE_ABS:"foundation models" OR TITLE_ABS:"ensemble learning" OR TITLE_ABS:"random forest" OR TITLE_ABS:XGBoost OR TITLE_ABS:LSTM) AND (TITLE_ABS:"public health surveillance" OR TITLE_ABS:"epidemic intelligence" OR TITLE_ABS:"outbreak detection" OR TITLE_ABS:"early warning system" OR TITLE_ABS:"disease forecasting")',
+  '(TITLE_ABS:"machine learning" OR TITLE_ABS:"deep learning" OR TITLE_ABS:"artificial intelligence" OR TITLE_ABS:"neural network" OR TITLE_ABS:"neural networks" OR TITLE_ABS:"large language models" OR TITLE_ABS:LLM OR TITLE_ABS:LLMs OR TITLE_ABS:"physics-informed" OR TITLE_ABS:"generative AI" OR TITLE_ABS:"foundation model" OR TITLE_ABS:"foundation models" OR TITLE_ABS:"ensemble learning" OR TITLE_ABS:"random forest" OR TITLE_ABS:XGBoost OR TITLE_ABS:LSTM) AND (TITLE_ABS:"epidemic prediction" OR TITLE_ABS:"outbreak prediction" OR TITLE_ABS:"disease prediction" OR TITLE_ABS:"forecasting")',
+  '(TITLE_ABS:"natural language processing" OR TITLE_ABS:NLP OR TITLE_ABS:"large language model" OR TITLE_ABS:LLM OR TITLE_ABS:"large language models" OR TITLE_ABS:LLMs OR TITLE_ABS:"generative AI") AND (TITLE_ABS:"epidemic intelligence" OR TITLE_ABS:"digital surveillance" OR TITLE_ABS:"biosurveillance" OR TITLE_ABS:"public health surveillance")',
+  '(TITLE_ABS:"artificial intelligence" OR TITLE_ABS:"machine learning") AND (TITLE_ABS:"signal detection" OR TITLE_ABS:"anomaly detection" OR TITLE_ABS:"event detection") AND (TITLE_ABS:"public health" OR TITLE_ABS:epidemic OR TITLE_ABS:outbreak)',
+  '(TITLE_ABS:"artificial intelligence" OR TITLE_ABS:"machine learning") AND (TITLE_ABS:"digital surveillance" OR TITLE_ABS:"media monitoring" OR TITLE_ABS:"news surveillance" OR TITLE_ABS:"social media surveillance") AND (TITLE_ABS:infectious OR TITLE_ABS:epidemic OR TITLE_ABS:outbreak)',
+  '(TITLE_ABS:"artificial intelligence" OR TITLE_ABS:"machine learning" OR TITLE_ABS:"deep learning") AND (TITLE_ABS:"risk mapping" OR TITLE_ABS:"risk prediction" OR TITLE_ABS:"pandemic preparedness")'
+)
+
+# [AUDIT 2026-12-31] Versions etendues (fenetre recente uniquement). BVD exclu volontairement (bovine viral diarrhea).
+EBOLA_TERMS_X <- paste(EBOLA_TERMS, 'TITLE_ABS:Orthoebolavirus', 'TITLE_ABS:BDBV', sep = " OR ")
+SEARCH_QUERIES_DISEASE_X <- c(
+  paste0('(TITLE_ABS:"artificial intelligence" OR TITLE_ABS:"machine learning" OR TITLE_ABS:"deep learning" OR TITLE_ABS:"large language model" OR TITLE_ABS:NLP OR TITLE_ABS:"neural network" OR TITLE_ABS:"neural networks" OR TITLE_ABS:"large language models" OR TITLE_ABS:LLM OR TITLE_ABS:LLMs OR TITLE_ABS:"physics-informed" OR TITLE_ABS:"generative AI" OR TITLE_ABS:"foundation model" OR TITLE_ABS:"reinforcement learning" OR TITLE_ABS:"transfer learning" OR TITLE_ABS:"ensemble learning" OR TITLE_ABS:"random forest" OR TITLE_ABS:XGBoost OR TITLE_ABS:LSTM) AND (', EBOLA_TERMS_X, ')'),
+  paste0('(TITLE_ABS:forecasting OR TITLE_ABS:"predictive model" OR TITLE_ABS:"transmission model" OR TITLE_ABS:"risk mapping" OR TITLE_ABS:"spatial model" OR TITLE_ABS:"outbreak prediction" OR TITLE_ABS:"machine learning" OR TITLE_ABS:"deep learning" OR TITLE_ABS:"neural network" OR TITLE_ABS:"neural networks" OR TITLE_ABS:"large language models") AND (', EBOLA_TERMS_X, ')')
+)
+
 global_results <- purrr::map2(
   SEARCH_QUERIES_GLOBAL,
   paste0("QG", seq_along(SEARCH_QUERIES_GLOBAL)),
@@ -352,10 +377,33 @@ disease_results <- purrr::map2(
   )
 )
 
+# [AUDIT 2026-12-31] Fenetre recente avec pagination complete (curseur) et requetes etendues :
+# capte les articles recents hors des 200 premiers resultats par pertinence et rattrape les
+# indexations tardives (FIRST_PDATE = date de publication ; une notice indexee 8 jours apres reste dans la fenetre).
+RECENT_WINDOW_DAYS <- 120L
+recent_filter <- paste0(" AND (FIRST_PDATE:[", format(Sys.Date() - RECENT_WINDOW_DAYS, "%Y-%m-%d"), " TO ", format(Sys.Date() + 1L, "%Y-%m-%d"), "])")
+recent_queries <- c(SEARCH_QUERIES_GLOBAL_X, SEARCH_QUERIES_DISEASE_X)
+recent_ids <- c(paste0("QR", seq_along(SEARCH_QUERIES_GLOBAL_X)), paste0("QRE", seq_along(SEARCH_QUERIES_DISEASE_X)))
+recent_scopes <- c(rep("global_transferable", length(SEARCH_QUERIES_GLOBAL_X)), rep("ebola_vhf", length(SEARCH_QUERIES_DISEASE_X)))
+recent_results <- purrr::pmap(
+  list(recent_queries, recent_ids, recent_scopes),
+  function(q, id, sc) {
+    purrr::possibly(fetch_epmc_query, otherwise = list(data = tibble(), hit_count = NA_integer_, effective_max_pages = NA_integer_))(
+      query = paste0("(", q, ")", recent_filter),
+      query_id = id,
+      query_scope = sc,
+      max_pages = 10,
+      use_cursor = TRUE
+    )
+  }
+)
+europepmc_recent_raw <- safe_bind_rows(purrr::map(recent_results, "data"))
+log_message("Recent-window rows fetched:", nrow(europepmc_recent_raw))
+
 europepmc_global_raw <- safe_bind_rows(purrr::map(global_results, "data"))
 # [P1] Les résultats Ebola/VHF rejoignent le flux global (dédupliqués en aval)
 europepmc_disease_raw <- safe_bind_rows(purrr::map(disease_results, "data"))
-europepmc_global_raw  <- safe_bind_rows(list(europepmc_global_raw, europepmc_disease_raw))
+europepmc_global_raw  <- safe_bind_rows(list(europepmc_global_raw, europepmc_disease_raw, europepmc_recent_raw))
 log_message("Ebola/VHF rows fetched:", nrow(europepmc_disease_raw))
 europepmc_africa_raw <- safe_bind_rows(purrr::map(africa_results, "data"))
 

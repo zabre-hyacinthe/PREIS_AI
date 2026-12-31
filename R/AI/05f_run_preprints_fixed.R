@@ -80,14 +80,14 @@ log_("Collecte arXiv...")
 run_source("arXiv", ax, ax_old, function()
   run_fetch_arxiv_ai(project_root = PROJECT_DIR, max_pages = 20, page_size = 100))
 
-log_("Collecte medRxiv (30 derniers jours)...")
+log_("Collecte medRxiv (14 derniers jours, pagination complete)...")
 run_source("medRxiv", mx, mx_old, function()
   run_fetch_medrxiv_ai(project_root = PROJECT_DIR,
-    from_date = Sys.Date() - 30, to_date = Sys.Date(), max_pages = 10))
+    from_date = Sys.Date() - 14, to_date = Sys.Date(), max_pages = 150))  # [AUDIT 2026-12-31] l'API renvoie 30 notices/page : 10 pages = 300 notices seulement ; fenetre 14 j (recouvrement d'une semaine, dedoublonne par merge_keep)
 
-log_("Collecte bioRxiv (30 derniers jours)...")
+log_("Collecte bioRxiv (14 derniers jours, pagination complete)...")
 run_source("bioRxiv", bx, bx_old, function()
   run_fetch_biorxiv_ai(project_root = PROJECT_DIR,
-    from_date = Sys.Date() - 30, to_date = Sys.Date(), max_pages = 10))
+    from_date = Sys.Date() - 14, to_date = Sys.Date(), max_pages = 150))  # [AUDIT 2026-12-31] l'API renvoie 30 notices/page : 10 pages = 300 notices seulement ; fenetre 14 j (recouvrement d'une semaine, dedoublonne par merge_keep)
 
 log_("Collecte preprints terminée.")
